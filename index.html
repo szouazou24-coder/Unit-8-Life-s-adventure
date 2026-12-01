@@ -60,6 +60,7 @@ body.t main{max-width:1200px}body.t{font-size:19px}
  <input id="nick" maxlength="14" placeholder="Nickname" autocomplete="off">
  <input id="seat" maxlength="4" placeholder="Seat number (optional)" inputmode="numeric" autocomplete="off">
  <button class="go" id="find">Find Partner</button>
+ <p style="text-align:center"><a href="?teacher=1">Teacher view</a></p>
 </section>
 
 <!-- WAITING -->
@@ -93,7 +94,10 @@ body.t main{max-width:1200px}body.t{font-size:19px}
 <!-- TEACHER -->
 <section class="s" id="teach">
  <div class="row"><h1>Teacher view</h1><button class="go" id="rand" style="width:auto">Pick Random Pair to Present</button></div>
+ <div class="card row"><div id="qr" style="background:#fff;padding:8px"></div>
+  <div><b>Students: scan to join</b><br><span id="qrurl" style="word-break:break-all"></span></div></div>
  <p id="tstat"></p>
+ <p id="mtop"></p>
  <div class="card" id="pick" hidden></div>
  <div class="tg" id="tgrid"></div>
  <p><button class="ghost" id="wipe">Reset everything (new class)</button></p>
@@ -104,6 +108,8 @@ body.t main{max-width:1200px}body.t{font-size:19px}
 <!-- Firebase compat SDK: plain <script> tags, works on GitHub Pages with no build step -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<!-- QR code generator (teacher view only) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 /* =====================================================================
    1) PASTE YOUR FIREBASE CONFIG HERE (Project settings → Your apps → Web)
@@ -373,6 +379,8 @@ function pick(o, cur, n){
   const right = cur.ty === "c" ? cur.ok : cur.ans;
   if (o !== right){                                               // wrong: read the hint, 3 s cooldown
     lock = Date.now() + 3000; render();
+    // Log the mistake so the teacher view can show who tapped what
+    db.ref("rooms/" + roomId + "/miss").push({n: cur.r === "A" ? R.a.n : R.b.n, w: String(o).slice(0,40), i: n}).catch(()=>{});
     $("fb").innerHTML = `<div class="msg">Not quite. ${esc(cur.h)}</div>`; return;
   }
   const text = cur.ty === "c" ? o : cur.t.replace("__", o);
@@ -404,7 +412,12 @@ function teacherBoot(){
     sessionStorage.setItem("u8pin", PIN);
   }
   show("teach");
-  db.ref("rooms").on("value", s => { rooms = s.val() || {}; tRender(); }, permHelp);
+  // QR code pointing at the student link (this page without ?teacher=1)
+  const url = location.href.split("?")[0].split("#")[0];
+  $("qrurl").textContent = url;
+  if (typeof QRCode !== "undefined") new QRCode($("qr"), {text: url, width: 240, height: 240});
+  else $("qr").textContent = "QR library blocked; share the link instead.";
+  db.ref("rooms").on("value", s => { rooms = s.val() || {}; tRender(); tMiss(); }, permHelp);
   db.ref("queue").on("value", s => { window.waiting = s.val(); tRender(); });
   $("rand").onclick = () => {
     const all = Object.entries(rooms).filter(([id,r]) => now() - r.ts < ROOM_MAX_AGE);
@@ -418,6 +431,21 @@ function teacherBoot(){
   };
   $("wipe").onclick = () => { if (confirm("Delete ALL rooms and the waiting queue?")) db.ref().update({rooms:null, match:null, queue:null, scUse:null}); };
 }
+// Extra info on each pair card: whose turn it is + recent wrong taps
+function extra(r, n){
+  const m = Object.values(r.miss || {}); let h = "";
+  if (n < N && !r.solo) h += `<br>Waiting on: <b>${esc(turns(r.sc)[n].r === "A" ? r.a.n : r.b.n)}</b>`;
+  if (m.length) h += `<br><span style="color:#b00020">✗ ${m.length} mistake${m.length > 1 ? "s" : ""}</span>` +
+    m.slice(-3).map(x => `<br><small>${esc(x.n)} tapped “${esc(x.w)}” (turn ${x.i + 1})</small>`).join("");
+  return h;
+}
+// Class-wide ranking of students with the most wrong taps
+function tMiss(){
+  const c = {};
+  Object.values(rooms).forEach(r => Object.values(r.miss || {}).forEach(x => c[x.n] = (c[x.n] || 0) + 1));
+  const top = Object.entries(c).sort((a,b) => b[1] - a[1]).slice(0, 6);
+  $("mtop").innerHTML = top.length ? "<b>Most mistakes:</b> " + top.map(([n,k]) => `${esc(n)} (${k})`).join(", ") : "No mistakes yet.";
+}
 function tRender(){
   const all = Object.entries(rooms).filter(([id,r]) => now() - r.ts < ROOM_MAX_AGE);
   const fin = all.filter(([id,r]) => lineCount(r) >= N).length;
@@ -426,7 +454,7 @@ function tRender(){
     const n = lineCount(r);
     return `<div class="card"><b>${esc(r.a.n)}${r.a.s?" #"+esc(r.a.s):""} &amp; ${esc(r.b.n)}${r.b.s?" #"+esc(r.b.s):""}</b>
      ${r.solo?'<span class="tag">solo</span>':""}${r.left?'<span class="tag">partner left</span>':""}<br>${esc(title(SC[r.sc]))}
-     <div class="bar"><i style="width:${n/N*100}%"></i></div>${n}/${N}${n>=N?" ✔":""}</div>`;
+     <div class="bar"><i style="width:${n/N*100}%"></i></div>${n}/${N}${n>=N?" ✔":""}${extra(r,n)}</div>`;
   }).join("");
 }
 </script>
