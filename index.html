@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b3c49">
+<title>Unit 8 Adventure Chat</title>
+<style>
+:root{--ink:#0e2a33;--bg:#eaf4f6;--A:#d9381e;--B:#0a7c8c;--card:#fff;--line:#c5dde2;--hot:#ff7a1a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);
+ font:17px/1.4 "Trebuchet MS",system-ui,sans-serif;touch-action:manipulation}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:640px;margin:0 auto;padding:16px;min-height:100dvh}
+h1{font-size:1.7rem;margin:.2em 0;line-height:1.1}h2{margin:.2em 0}
+.s{display:none}.s.on{display:block}
+input{width:100%;font-size:16px;padding:14px;border:2px solid var(--ink);border-radius:10px;margin:6px 0;background:#fff}
+button{font:inherit;font-weight:700;border:2px solid var(--ink);background:#fff;color:var(--ink);
+ padding:13px 16px;border-radius:12px;min-height:48px;cursor:pointer}
+button.go{background:var(--hot);width:100%;font-size:1.15rem}
+button.ghost{border-color:var(--line);font-weight:400;font-size:.9rem;min-height:40px}
+button:disabled{opacity:.4}
+.card{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.b{padding:10px 13px;border-radius:14px;margin:8px 0;max-width:88%;border:2px solid}
+.b b{display:block;font-size:.8rem}
+.b.A{border-color:var(--A);background:#fff2ef;margin-right:auto}
+.b.B{border-color:var(--B);background:#e8f8fa;margin-left:auto}
+.opts{display:grid;gap:10px;margin-top:10px}
+.opts.chips{grid-template-columns:1fr 1fr}
+.opts button{text-align:left}
+.msg{padding:10px;border-radius:10px;background:#fff3cd;border:2px solid #e0b100;margin:10px 0}
+.bar{height:12px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--hot)}
+#off{position:sticky;top:0;background:#b00020;color:#fff;text-align:center;padding:8px;z-index:9}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.tag{font-size:.8rem;padding:2px 8px;border-radius:99px;background:var(--ink);color:#fff}
+/* Presentation: dark, large, high contrast */
+#pres.on{position:fixed;inset:0;background:#06222b;color:#fff;overflow:auto;z-index:5;padding:16px;
+ padding-top:calc(16px + env(safe-area-inset-top));padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+#pres .l{font-size:1.35rem;line-height:1.35;padding:10px 14px;margin:10px 0;border-left:8px solid;border-radius:6px;background:#0d3340}
+#pres .l.A{border-color:#ffd23f}#pres .l.A b{color:#ffd23f}
+#pres .l.B{border-color:#5ee6f0}#pres .l.B b{color:#5ee6f0}
+#pres .l b{display:block;font-size:.9rem}
+.q{background:#fff;color:#06222b;border-radius:6px;padding:0 8px;font-weight:700;cursor:pointer}
+.tg{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+body.t main{max-width:1200px}body.t{font-size:19px}
+</style>
+</head>
+<body>
+<div id="off" hidden>Offline: reconnecting… (check Wi-Fi)</div>
+<main>
+
+<!-- SETUP ERROR -->
+<section class="s" id="err"><h1>Setup needed</h1><div class="card" id="errtxt"></div></section>
+
+<!-- LOBBY -->
+<section class="s" id="lobby">
+ <h1>Unit 8: Life’s an Adventure!</h1>
+ <p>Find a partner and build an extreme-sports conversation together.</p>
+ <input id="nick" maxlength="14" placeholder="Nickname" autocomplete="off">
+ <input id="seat" maxlength="4" placeholder="Seat number (optional)" inputmode="numeric" autocomplete="off">
+ <button class="go" id="find">Find Partner</button>
+</section>
+
+<!-- WAITING -->
+<section class="s" id="wait">
+ <h1>Looking for a partner…</h1>
+ <p id="waitmsg">Keep this screen open. You will be matched automatically.</p>
+ <button class="go" id="solo" hidden>No partner yet? Practice solo</button>
+ <p><button class="ghost" id="cancel">Leave / Reset</button></p>
+</section>
+
+<!-- BUILD -->
+<section class="s" id="build">
+ <div class="row"><span class="tag" id="role"></span><button class="ghost" id="leave1">Leave / Reset</button></div>
+ <h2 id="title"></h2>
+ <div class="bar"><i id="prog"></i></div>
+ <div id="chat"></div>
+ <div class="card" id="panel"></div>
+</section>
+
+<!-- PRESENTATION -->
+<section class="s" id="pres">
+ <div class="row"><h2 id="ptitle" style="margin:0"></h2></div>
+ <p>Stand up, face your partner, and act it out!</p>
+ <div id="plines"></div>
+ <div class="row">
+  <button id="mem">Memory Blank: OFF</button>
+  <button class="ghost" id="leave2" style="color:#fff;border-color:#5ee6f0">Finish / New partner</button>
+ </div>
+</section>
+
+<!-- TEACHER -->
+<section class="s" id="teach">
+ <div class="row"><h1>Teacher view</h1><button class="go" id="rand" style="width:auto">Pick Random Pair to Present</button></div>
+ <p id="tstat"></p>
+ <div class="card" id="pick" hidden></div>
+ <div class="tg" id="tgrid"></div>
+ <p><button class="ghost" id="wipe">Reset everything (new class)</button></p>
+</section>
+
+</main>
+
+<!-- Firebase compat SDK: plain <script> tags, works on GitHub Pages with no build step -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+/* =====================================================================
+   1) PASTE YOUR FIREBASE CONFIG HERE (Project settings → Your apps → Web)
+   ===================================================================== */
+const FB = {
+  apiKey: "AIzaSyCNAXIG8vFh6m1TOPOgFo_q7GkjjVsk-uQ",
+  authDomain: "mine-63842.firebaseapp.com",
+  databaseURL: "https://mine-63842-default-rtdb.asia-southeast1.firebasedatabase.app",   // e.g. https://xxxx-default-rtdb.asia-southeast1.firebasedatabase.app
+  projectId: "mine-63842",
+  appId: "1:435454515414:web:714a375efb21056b431177"
+};
+const PIN = "2020";            // teacher PIN (convenience only, not real security)
+const N = 8;                   // turns per dialogue
+const STALE = 30000;           // ms: a waiting student with no heartbeat is ignored
+const ROOM_MAX_AGE = 4 * 3600e3;
+
+/* =====================================================================
+   2) 20 SCENARIOS  (activity|where|gear1|why1|gear2|why2|feeling 0-2)
+   ===================================================================== */
+const SC = `rock climbing|at Railay Beach|harness|so you don’t fall|carabiner|to clip onto the safety rope|1
+white-water rafting|on a fast river|life jacket|to stay afloat|helmet|to protect your head from rocks|0
+zip-lining|in the jungle canopy|harness|to hang safely on the line|gloves|to grip and slow down|0
+scuba diving|at Koh Tao|wetsuit|to stay warm underwater|goggles|to see clearly under the water|2
+bungee jumping|from a 50-metre bridge|safety rope|so you stay connected to the bridge|harness|to hold your body|1
+skydiving|at a small airfield|helmet|to protect your head|goggles|to protect your eyes from the wind|1
+kayaking|on a quiet lake|life vest|in case you fall in|first aid kit|in case of a small injury|2
+paragliding|from a hilltop in Chiang Mai|helmet|to protect your head|harness|to sit safely under the wing|2
+mountain biking|on a steep forest trail|helmet|to protect your head|knee pads|to protect your knees|0
+surfing|at a big beach|wetsuit|to stay warm in the waves|life vest|in case you fall off the board|0
+indoor rock climbing|at a climbing gym|gloves|to protect your hands|safety rope|to catch you if you slip|1
+night scuba diving|on a coral reef|goggles|to see clearly underwater|wetsuit|to stay warm in the dark water|2
+white-water rafting|on a calm river|helmet|to protect your head|life jacket|to stay afloat|1
+tandem skydiving|at the beach|harness|so you stay attached to your instructor|goggles|to protect your eyes|0
+sea kayaking|on the open sea|life vest|to stay afloat|first aid kit|for emergencies|0
+paragliding|from the seaside cliffs|harness|to sit safely under the wing|helmet|to protect your head|2
+downhill mountain biking|in a mountain park|knee pads|to protect your knees|gloves|to grip the handlebars|0
+zip-lining|over a huge waterfall|helmet|to protect your head|harness|to hang safely on the line|1
+bungee jumping|in a canyon|carabiner|so the rope locks to your harness|helmet|to protect your head|0
+surfing|at a beginner beach|life vest|in case you fall off the board|wetsuit|to stay warm|2`
+ .split("\n").map(l => { const p = l.split("|");
+   return {act:p[0], pl:p[1], g:p[2], w:p[3], g2:p[4], w2:p[5], f:+p[6]}; });
+const FEEL = ["thrilling", "terrifying at first", "peaceful & amazing"];
+const CUE = ["I want a fast, exciting rush. I hope it’s __!",
+             "I know I’ll be scared before I start. I think it will be __!",
+             "I want to relax and enjoy the view. I hope it’s __!"];
+const POOL = ["helmet","life jacket","harness","goggles","carabiner","safety rope","wetsuit","knee pads","gloves","first aid kit"];
+const title = s => s.act[0].toUpperCase() + s.act.slice(1) + " " + s.pl;
+
+// Seeded shuffle -> both phones always see the same option order (no flicker on re-render)
+function sh(a, seed){ a = a.slice(); let x = seed*9301 + 49297;
+  for (let i=a.length-1;i>0;i--){ x=(x*9301+49297)%233280; const j=Math.floor(x/233280*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+  return a; }
+function words(ans, seed, avoid){
+  const bad = POOL.filter(x => x!==ans && x!==avoid && !(ans.startsWith("life") && x.startsWith("life")));
+  return sh([ans, ...sh(bad, seed).slice(0,3)], seed+1);
+}
+
+// Build the 8 turns for a scenario. ty:'c' = choose sentence, 'w' = fill blank from word bank
+function turns(i){
+  const s = SC[i];
+  return [
+   {r:"A",ty:"c",ok:`Hi! I’m going ${s.act} ${s.pl} this weekend. Have you ever tried it?`,
+    bad:[`Hi! I’m going ${s.act} ${s.pl} this weekend. Do you ever tried it?`,`Hi! I going ${s.act} ${s.pl} this weekend. Have you ever try it?`],
+    h:"“Have you ever + past participle (tried)”, and “I’m going” needs “am”."},
+   {r:"B",ty:"c",ok:"No, I haven’t. Is it dangerous?",bad:["No, I don’t have. Is it dangerous?","No, I haven’t. It is dangerous?"],
+    h:"Short answer to “Have you ever…?” = “No, I haven’t.” A question needs “Is it…?”"},
+   {r:"A",ty:"w",t:`Safety first! You have to bring __. You need it ${s.w}.`,ans:s.g,opts:words(s.g,i,s.g2),
+    h:"Read the clue after “You need it…”. Which gear matches?"},
+   {r:"B",ty:"c",ok:"Do I have to take a lesson first?",bad:["Do I have to taking a lesson first?","Must I to take a lesson first?"],
+    h:"“have to” + base verb (take). After “Do I…” use the base form."},
+   {r:"A",ty:"w",t:`Yes, you should. And you should also bring __. You’ll need it ${s.w2}.`,ans:s.g2,opts:words(s.g2,i+50,s.g),
+    h:"Read the clue after “You’ll need it…”."},
+   {r:"B",ty:"w",t:CUE[s.f],ans:FEEL[s.f],opts:sh([...FEEL,"boring"],i+9),
+    h:"Which feeling matches the sentence before the blank?"},
+   {r:"A",ty:"c",ok:"Don’t worry! You should listen to the instructor, and you can ask questions at any time.",
+    bad:["Don’t worry! You should to listen to the instructor, and you can ask questions at any time.","Don’t worry! You have listen to the instructor, and you can ask questions at any time."],
+    h:"“should” + base verb (no “to”). “have to” needs “to”."},
+   {r:"B",ty:"c",ok:"Thanks! I can’t wait. Let’s meet at 8 a.m.",bad:["Thanks! I can’t to wait. Let’s meeting at 8 a.m.","Thanks! I don’t can wait. Let’s meet at 8 a.m."],
+    h:"Modals (can’t) are followed by the base verb, with no “to” and no “don’t”."}
+  ];
+}
+
+/* =====================================================================
+   3) HELPERS + STATE
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const show = id => { document.querySelectorAll(".s").forEach(e => e.classList.toggle("on", e.id===id)); };
+const sget = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };   // Safari private mode can throw
+const sset = (k,v) => { try { v==null ? localStorage.removeItem(k) : localStorage.setItem(k,v); } catch(e){} };
+
+let db, off = 0, me = null, roomId = null, R = null, lock = 0, mem = false, hb = null, inRoom = false;
+const now = () => Date.now() + off;      // server-corrected clock (phones' clocks may differ)
+
+function fail(html){ $("errtxt").innerHTML = html; show("err"); }
+
+/* =====================================================================
+   4) BOOT
+   ===================================================================== */
+window.addEventListener("DOMContentLoaded", () => {
+  if (typeof firebase === "undefined")
+    return fail("The Firebase script could not load. Check the internet connection and refresh. (School Wi-Fi may block gstatic.com.)");
+  if (FB.apiKey.startsWith("PASTE") || FB.databaseURL.startsWith("PASTE"))
+    return fail("Open <b>index.html</b> and paste your Firebase config into the <code>FB</code> object near the top of the script.");
+  try { firebase.initializeApp(FB); db = firebase.database(); }
+  catch(e){ return fail("Firebase config error: " + esc(e.message)); }
+
+  db.ref(".info/serverTimeOffset").on("value", s => off = s.val() || 0);
+  db.ref(".info/connected").on("value", s => { $("off").hidden = !!s.val(); });
+
+  keepAwake();
+  if (new URLSearchParams(location.search).get("teacher") === "1") return teacherBoot();
+  studentBoot();
+});
+
+// Keep the screen on (Android/iOS 16.4+). Re-request after tab switches. Silent if unsupported.
+let wl = null;
+async function keepAwake(){ try { if (navigator.wakeLock && !wl) { wl = await navigator.wakeLock.request("screen"); wl.addEventListener("release",()=>wl=null);} } catch(e){} }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState==="visible") keepAwake(); });
+
+/* =====================================================================
+   5) STUDENT FLOW
+   ===================================================================== */
+function studentBoot(){
+  // Stable anonymous id survives refresh, so an accidental reload re-joins the same room
+  let u = sget("u8uid"); if (!u){ u = "u" + Math.random().toString(36).slice(2,10) + Date.now().toString(36); sset("u8uid", u); }
+  me = {u, n: sget("u8name") || "", s: sget("u8seat") || ""};
+  $("nick").value = me.n; $("seat").value = me.s;
+
+  // Back-button trap + refresh guard while playing
+  history.pushState(null, "", location.href);
+  window.addEventListener("popstate", () => history.pushState(null, "", location.href));
+  window.addEventListener("beforeunload", e => { if (inRoom){ e.preventDefault(); e.returnValue = ""; } });
+
+  $("find").onclick = findPartner;
+  $("cancel").onclick = $("leave1").onclick = $("leave2").onclick = () => leave(true);
+  $("solo").onclick = startSolo;
+  $("mem").onclick = () => { mem = !mem; $("mem").textContent = "Memory Blank: " + (mem?"ON":"OFF"); renderPres(); };
+
+  // Resume: matched while refreshing, or already in a room
+  db.ref("match/" + me.u).once("value").then(s => {
+    const m = s.val(); if (m){ db.ref("match/" + me.u).remove(); return enterRoom(m); }
+    const saved = sget("u8room");
+    if (saved) db.ref("rooms/" + saved).once("value").then(r => {
+      const v = r.val();
+      if (v && now() - v.ts < ROOM_MAX_AGE && !v.left) enterRoom(saved); else { sset("u8room"); show("lobby"); }
+    }); else show("lobby");
+  }).catch(permHelp);
+}
+
+function permHelp(e){
+  fail("Database error: <b>" + esc(e.code || e.message) + "</b><br>If it says PERMISSION_DENIED, publish the Realtime Database rules from the setup guide.");
+}
+
+// ---- Matchmaking: ONE shared "queue" slot, claimed with an atomic transaction ----
+// Two simultaneous taps can never both "win" the slot, so no one is double-matched.
+async function findPartner(){
+  const n = $("nick").value.trim().slice(0,14);
+  if (!n) { $("nick").focus(); return; }
+  me.n = n; me.s = $("seat").value.trim();
+  sset("u8name", me.n); sset("u8seat", me.s);
+  $("find").disabled = true; setTimeout(() => $("find").disabled = false, 1500);   // anti double-tap
+  show("wait"); $("solo").hidden = true;
+  $("waitmsg").textContent = "Keep this screen open. You will be matched automatically.";
+  keepAwake();
+
+  let other = null;
+  try {
+    const res = await db.ref("queue").transaction(cur => {
+      other = null;                                              // re-evaluated on every retry
+      if (!cur || cur.u === me.u || now() - cur.t > STALE)       // empty / mine / abandoned -> take slot
+        return {u: me.u, n: me.n, s: me.s, t: now()};
+      other = cur; return null;                                  // someone fresh is waiting -> claim them
+    }, undefined, false);
+    if (res.committed && other) return makeRoom(other);          // I am the matcher
+  } catch(e){ return permHelp(e); }
+
+  // I'm waiting: listen for my match pointer + heartbeat so I never go stale while the page is open
+  const mref = db.ref("match/" + me.u);
+  mref.on("value", s => { const m = s.val(); if (m){ mref.off(); clearInterval(hb); mref.remove(); enterRoom(m); } });
+  const t0 = Date.now(); let lostAt = 0;
+  clearInterval(hb);
+  hb = setInterval(async () => {
+    if (Date.now() - t0 > 20000) $("solo").hidden = false;
+    let mine = false;
+    await db.ref("queue").transaction(c => { mine = !!c && c.u === me.u; return mine ? {...c, t: now()} : undefined; }, undefined, false);
+    if (mine) lostAt = 0;
+    else { lostAt = lostAt || Date.now();                        // slot lost and no match arrived -> retry
+      if (Date.now() - lostAt > 6000){ mref.off(); clearInterval(hb); findPartner(); } }
+  }, 8000);
+}
+
+async function makeRoom(other){
+  // Pick the least-used scenario so 20 pairs get 20 different scripts
+  let sc = Math.floor(Math.random()*SC.length);
+  try {
+    await db.ref("scUse").transaction(c => {
+      c = c || Array(SC.length).fill(0); const min = Math.min(...c);
+      const pool = c.map((v,i) => v===min ? i : -1).filter(i => i>=0);
+      sc = pool[Math.floor(Math.random()*pool.length)]; c[sc]++; return c;
+    });
+  } catch(e){}
+  const meFirst = Math.random() < .5, id = db.ref("rooms").push().key;
+  const P = x => ({u:x.u, n:x.n, s:x.s||""});
+  const room = {a: P(meFirst?me:other), b: P(meFirst?other:me), sc, ts: now()};
+  // ONE atomic multi-path write: room + both match pointers appear together
+  await db.ref().update({["rooms/"+id]: room, ["match/"+me.u]: null, ["match/"+other.u]: id}).catch(permHelp);
+  enterRoom(id);
+}
+
+async function startSolo(){                                      // odd student: plays both roles
+  clearInterval(hb); db.ref("match/" + me.u).off();
+  await db.ref("queue").transaction(c => (c && c.u === me.u) ? null : undefined, undefined, false);
+  const id = db.ref("rooms").push().key, sc = Math.floor(Math.random()*SC.length);
+  await db.ref("rooms/" + id).set({a:{u:me.u,n:me.n,s:me.s}, b:{u:"solo",n:me.n+" (B)",s:""}, sc, solo:true, ts:now()}).catch(permHelp);
+  enterRoom(id);
+}
+
+function enterRoom(id){
+  roomId = id; inRoom = true; sset("u8room", id); lock = 0;
+  db.ref("rooms/" + id).off();
+  db.ref("rooms/" + id).on("value", s => { R = s.val(); if (!R){ leave(false); return; } render(); }, permHelp);
+}
+
+async function leave(notify){
+  clearInterval(hb); db.ref("match/" + me.u).off(); inRoom = false;
+  if (roomId){ db.ref("rooms/" + roomId).off(); if (notify && R && !R.solo && !R.left) db.ref("rooms/" + roomId + "/left").set(me.u).catch(()=>{}); }
+  try { await db.ref("queue").transaction(c => (c && c.u === me.u) ? null : undefined, undefined, false); } catch(e){}
+  db.ref("match/" + me.u).remove().catch(()=>{});
+  roomId = R = null; mem = false; $("mem").textContent = "Memory Blank: OFF";
+  sset("u8room"); show("lobby");
+}
+
+// ---- Rendering ----
+const lineCount = r => { const l = r.lines || {}; let n = 0; while (l[n]) n++; return n; };
+const lineAt = (r,i) => (r.lines || {})[i];
+const nameOf = (r,role) => esc(role === "A" ? r.a.n : r.b.n);
+const myRole = r => r.solo ? "both" : (r.a.u === me.u ? "A" : "B");
+
+function render(){
+  if (lineCount(R) >= N) { show("pres"); return renderPres(); }
+  show("build");
+  const n = lineCount(R), t = turns(R.sc), cur = t[n], role = myRole(R), s = SC[R.sc];
+  $("role").textContent = role === "both" ? "Solo: you play A and B" : "You are Role " + role + " · partner: " + (role==="A" ? R.b.n : R.a.n);
+  $("title").textContent = title(s);
+  $("prog").style.width = (n / N * 100) + "%";
+  let h = "";
+  for (let i = 0; i < n; i++){ const l = lineAt(R,i); h += `<div class="b ${l.r}"><b>${l.r} · ${nameOf(R,l.r)}</b>${esc(l.t)}</div>`; }
+  if (R.left && !R.solo && R.left !== me.u) h += `<div class="msg">Your partner left. Tap “Leave / Reset” and find a new partner.</div>`;
+  $("chat").innerHTML = h;
+
+  const mine = role === "both" || role === cur.r, p = $("panel");
+  if (!mine){ p.innerHTML = `<b>Waiting for ${nameOf(R,cur.r)} (Role ${cur.r})…</b><br>Read the conversation so far.`; return; }
+  const locked = Date.now() < lock;
+  const opts = cur.ty === "c" ? sh([cur.ok, ...cur.bad], n + R.sc*7) : cur.opts;
+  p.innerHTML = `<b>Your turn, Role ${cur.r}!</b> ` +
+    (cur.ty === "c" ? "Pick the best sentence:" : "Tap the word that fits:") +
+    (cur.ty === "w" ? `<p style="font-size:1.15rem">${esc(cur.t).replace("__","<u>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;?&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</u>")}</p>` : "") +
+    `<div id="fb"></div><div class="opts ${cur.ty==="w"?"chips":""}">` +
+    opts.map((o,i) => `<button data-i="${i}" ${locked?"disabled":""}>${esc(o)}</button>`).join("") + `</div>`;
+  p.querySelectorAll("button").forEach(b => b.onclick = () => pick(opts[+b.dataset.i], cur, n));
+  if (locked) setTimeout(render, lock - Date.now() + 30);
+}
+
+function pick(o, cur, n){
+  if (Date.now() < lock) return;
+  const right = cur.ty === "c" ? cur.ok : cur.ans;
+  if (o !== right){                                               // wrong: read the hint, 3 s cooldown
+    lock = Date.now() + 3000; render();
+    $("fb").innerHTML = `<div class="msg">Not quite. ${esc(cur.h)}</div>`; return;
+  }
+  const text = cur.ty === "c" ? o : cur.t.replace("__", o);
+  // transaction => the line is written once, even if both fingers/devices tap
+  db.ref(`rooms/${roomId}/lines/${n}`).transaction(c => c === null ? {r:cur.r, t:text, k: cur.ty==="w" ? o : ""} : undefined)
+    .catch(permHelp);
+}
+
+function renderPres(){
+  $("ptitle").textContent = title(SC[R.sc]);
+  let hidden = 0, h = "";
+  for (let i = 0; i < N; i++){
+    const l = lineAt(R,i); let txt = esc(l.t);
+    if (mem && l.k && hidden < 2){ hidden++; txt = txt.replace(esc(l.k), `<span class="q" onclick="this.outerHTML='${esc(l.k).replace(/'/g,"")}'">[???]</span>`); }
+    h += `<div class="l ${l.r}"><b>${l.r} · ${nameOf(R,l.r)}</b>${txt}</div>`;
+  }
+  $("plines").innerHTML = h;
+}
+
+/* =====================================================================
+   6) TEACHER VIEW  (?teacher=1)
+   ===================================================================== */
+let presented = new Set(), rooms = {};
+function teacherBoot(){
+  document.body.classList.add("t");
+  if (sessionStorage.getItem("u8pin") !== PIN){
+    const p = prompt("Teacher PIN:");
+    if (p !== PIN) return fail("Wrong PIN. Refresh to try again.");
+    sessionStorage.setItem("u8pin", PIN);
+  }
+  show("teach");
+  db.ref("rooms").on("value", s => { rooms = s.val() || {}; tRender(); }, permHelp);
+  db.ref("queue").on("value", s => { window.waiting = s.val(); tRender(); });
+  $("rand").onclick = () => {
+    const all = Object.entries(rooms).filter(([id,r]) => now() - r.ts < ROOM_MAX_AGE);
+    const done = all.filter(([id,r]) => lineCount(r) >= N && !presented.has(id));
+    const pool = done.length ? done : all.filter(([id]) => !presented.has(id));
+    if (!pool.length) { presented.clear(); return alert("Everyone has presented. List reset."); }
+    const [id,r] = pool[Math.floor(Math.random()*pool.length)]; presented.add(id);
+    $("pick").hidden = false;
+    $("pick").innerHTML = `<h1>${esc(r.a.n)} &amp; ${esc(r.b.n)}</h1><h2>${esc(title(SC[r.sc]))}</h2>` +
+      (lineCount(r) >= N ? "" : "<p>(not finished yet)</p>");
+  };
+  $("wipe").onclick = () => { if (confirm("Delete ALL rooms and the waiting queue?")) db.ref().update({rooms:null, match:null, queue:null, scUse:null}); };
+}
+function tRender(){
+  const all = Object.entries(rooms).filter(([id,r]) => now() - r.ts < ROOM_MAX_AGE);
+  const fin = all.filter(([id,r]) => lineCount(r) >= N).length;
+  $("tstat").textContent = `${all.length} pairs · ${fin} finished · ${window.waiting && now()-window.waiting.t<STALE ? "1 student waiting ("+window.waiting.n+")" : "nobody waiting"}`;
+  $("tgrid").innerHTML = all.sort((x,y) => x[1].ts - y[1].ts).map(([id,r]) => {
+    const n = lineCount(r);
+    return `<div class="card"><b>${esc(r.a.n)}${r.a.s?" #"+esc(r.a.s):""} &amp; ${esc(r.b.n)}${r.b.s?" #"+esc(r.b.s):""}</b>
+     ${r.solo?'<span class="tag">solo</span>':""}${r.left?'<span class="tag">partner left</span>':""}<br>${esc(title(SC[r.sc]))}
+     <div class="bar"><i style="width:${n/N*100}%"></i></div>${n}/${N}${n>=N?" ✔":""}</div>`;
+  }).join("");
+}
+</script>
+</body>
+</html>
